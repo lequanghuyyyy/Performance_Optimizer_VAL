@@ -50,20 +50,6 @@ Công cụ tối ưu Windows 10/11 gọn nhẹ (C# WPF Native) tập trung hoàn
 
 ---
 
-## Cách build file `.exe` độc lập
-
-Cài đặt [.NET 10 SDK](https://dotnet.microsoft.com/download) rồi chạy file:
-
-```bat
-PerformanceOptimizer_v2\build_Optimizer.bat
-```
-
----
-
-## Dọn Dẹp & Tối Ưu Nhanh Bằng PowerShell
-
-> Mở **PowerShell với quyền Administrator**, bấm nút **Copy** ở góc trên bên phải khung code rồi paste chạy trực tiếp (lưu ý: `powercfg -h off` sẽ tắt chế độ Hibernate để giải phóng dung lượng ổ C).
-
 ```powershell
 Stop-Service -Name wuauserv -Force -ErrorAction SilentlyContinue
 Stop-Service -Name bits -Force -ErrorAction SilentlyContinue
