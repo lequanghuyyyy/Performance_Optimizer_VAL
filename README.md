@@ -62,7 +62,14 @@ A high-performance, hardware-adaptive Windows 10/11 optimization utility designe
 - **Bật LongPaths (>260 ký tự):** Loại bỏ lỗi đường dẫn dài khi clone Git repo hoặc build dự án NPM/Node.js.
 - **Bảo Toàn Hypervisor & Anti-Cheat:** Giữ nguyên `hypervisorlaunchtype auto`, đảm bảo 100% không bị ban bởi Vanguard, Easy Anti-Cheat, BattlEye và không lỗi WSL2/Docker.
 - **Tiện ích Chris Titus Tech:** Bật "End Task" trực tiếp khi chuột phải Taskbar, khôi phục Classic Context Menu và kích hoạt Windows Update Security Mode (hoãn tính năng lớn 365 ngày).
-======================================================
+
+---
+
+## 🧹 Dọn Dẹp & Tối Ưu Nhanh Bằng PowerShell
+
+> Mở **PowerShell với quyền Administrator**, bấm nút **Copy** ở góc trên bên phải khung code rồi paste chạy trực tiếp (lưu ý: `powercfg -h off` sẽ tắt chế độ Hibernate để giải phóng dung lượng ổ C).
+
+```powershell
 Stop-Service -Name wuauserv -Force -ErrorAction SilentlyContinue
 Stop-Service -Name bits -Force -ErrorAction SilentlyContinue
 Remove-Item -Path "C:\Windows\SoftwareDistribution\Download\*" -Recurse -Force -ErrorAction SilentlyContinue
@@ -73,3 +80,4 @@ Start-Service -Name bits -ErrorAction SilentlyContinue
 Clear-RecycleBin -DriveLetter C -Force -ErrorAction SilentlyContinue
 Dism.exe /Online /Cleanup-Image /StartComponentCleanup /ResetBase
 powercfg -h off
+```
