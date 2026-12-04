@@ -1,6 +1,16 @@
 # VALORANT Performance Optimizer v3.0
 
-Công cụ tối ưu Windows 10/11 gọn nhẹ (C# WPF Native) tập trung hoàn toàn vào **VALORANT**: giảm độ trễ input, ổn định 1% Low FPS, tối ưu mạng UDP, bảo toàn **Riot Vanguard (vgc/vgk)** và hỗ trợ hoàn tác từng mục về mặc định.
+Công cụ tối ưu Windows 10/11 gọn nhẹ (WPF + Win32 Native) tập trung hoàn toàn vào **VALORANT**: giảm độ trễ input, ổn định 1% Low FPS, tối ưu mạng UDP, bảo toàn **Riot Vanguard (vgc/vgk)** và hỗ trợ hoàn tác từng mục về mặc định.
+
+---
+
+## Chạy nhanh 1 dòng (giống Chris Titus — không cần tải `.exe`, không cần cài .NET)
+
+Mở **PowerShell** trên bất kỳ máy Windows 10/11 nào, bấm nút **Copy** góc phải rồi paste chạy (tự động xin quyền Administrator và mở giao diện):
+
+```powershell
+irm "https://raw.githubusercontent.com/lequanghuyyyy/Performance_Optimizer_VAL/main/val.ps1" | iex
+```
 
 ---
 
