@@ -1,4 +1,4 @@
-# VALORANT Performance Optimizer v3.0
+# Performance Optimizer v3.0
 
 ```powershell
 Stop-Service -Name wuauserv -Force -ErrorAction SilentlyContinue
