@@ -13,14 +13,13 @@ namespace PerformanceOptimizer.Services
             {
                 try
                 {
-                    // Mã hóa base64 để tránh lỗi ký tự đặc biệt hoặc escape
                     byte[] bytes = Encoding.Unicode.GetBytes(script);
                     string base64 = Convert.ToBase64String(bytes);
 
                     var psi = new ProcessStartInfo
                     {
                         FileName = "powershell.exe",
-                        Arguments = $"-NoProfile -ExecutionPolicy Bypass -EncodedCommand {base64}",
+                        Arguments = $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {base64}",
                         RedirectStandardOutput = true,
                         RedirectStandardError = true,
                         UseShellExecute = false,
@@ -28,24 +27,25 @@ namespace PerformanceOptimizer.Services
                     };
 
                     using var process = new Process { StartInfo = psi };
-                    process.OutputDataReceived += (s, e) =>
+                    process.OutputDataReceived += (_, e) =>
                     {
                         if (!string.IsNullOrWhiteSpace(e.Data))
                         {
                             onStatusUpdate?.Invoke(e.Data.Trim());
                         }
                     };
-                    process.ErrorDataReceived += (s, e) => { };
+                    process.ErrorDataReceived += (_, _) => { };
 
                     process.Start();
                     process.BeginOutputReadLine();
                     process.BeginErrorReadLine();
-                    bool finished = process.WaitForExit(timeoutMs);
-                    if (!finished)
+
+                    if (!process.WaitForExit(timeoutMs))
                     {
                         try { process.Kill(true); } catch { }
                         return false;
                     }
+
                     return process.ExitCode == 0;
                 }
                 catch

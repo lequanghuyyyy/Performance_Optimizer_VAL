@@ -2,33 +2,37 @@ namespace PerformanceOptimizer.Models
 {
     public class HardwareSpecs
     {
-        // 1. CPU Information & Architecture
-        public string CpuName { get; set; } = "Đang nhận diện...";
-        public string CpuDetails { get; set; } = "Cores / Threads";
-        public string CpuArchitectureNote { get; set; } = "Kiến trúc x64 chuẩn";
-        
-        // 2. Hardware Classification Flags (Adaptive Optimization Engine)
-        public bool IsLaptop { get; set; } = false;
-        public bool IsAmdProcessor { get; set; } = false;
-        public bool IsAmdDualCcdX3D { get; set; } = false;
-        public bool IsIntelHybrid { get; set; } = false;
-        public bool HasDedicatedGpu { get; set; } = false;
-        public double RamSizeGb { get; set; } = 16.0;
+        // CPU
+        public string CpuName { get; set; } = "Đang kiểm tra...";
+        public string CpuDetails { get; set; } = string.Empty;
+        public string CpuArchitectureNote { get; set; } = "x64";
 
-        // 3. GPU Information
-        public string GpuName { get; set; } = "Đang nhận diện...";
-        public string GpuDetails { get; set; } = "MSI Mode + HAGS Support";
-        
-        // 4. Memory & Disk
-        public string RamTotal { get; set; } = "Đang nhận diện...";
-        public string RamDetails { get; set; } = "Zero Disk Paging";
-        public string DiskTotal { get; set; } = "Đang nhận diện...";
-        public string DiskDetails { get; set; } = "Ổ đĩa hệ thống Windows";
-        
-        // 5. System Status
-        public string OsVersion { get; set; } = "Windows 11";
-        public string NetworkAdapter { get; set; } = "Đang nhận diện...";
-        public string WindowsAiStatus { get; set; } = "Sẵn sàng tinh chỉnh";
-        public string GamingSuitability { get; set; } = "100% Sẵn sàng cho Gaming & Esport";
+        // Adaptive flags
+        public bool IsLaptop { get; set; }
+        public bool IsAmdProcessor { get; set; }
+        public bool IsAmdDualCcdX3D { get; set; }
+        public bool IsIntelHybrid { get; set; }
+        public bool HasDedicatedGpu { get; set; }
+        public bool IsWindows11 { get; set; }
+        public double RamSizeGb { get; set; } = 16.0;
+        public double RamAvailableGb { get; set; }
+
+        // GPU
+        public string GpuName { get; set; } = "Đang kiểm tra...";
+        public string GpuDetails { get; set; } = string.Empty;
+
+        // RAM & Disk
+        public string RamTotal { get; set; } = "Đang kiểm tra...";
+        public string RamDetails { get; set; } = string.Empty;
+        public string DiskTotal { get; set; } = "Đang kiểm tra...";
+        public string DiskDetails { get; set; } = string.Empty;
+
+        // OS & Valorant
+        public string OsVersion { get; set; } = "Windows";
+        public string NetworkAdapter { get; set; } = "Chưa nhận diện";
+        public string ValorantPath { get; set; } = string.Empty;
+        public string ValorantStatus => string.IsNullOrEmpty(ValorantPath)
+            ? "Chưa tìm thấy VALORANT trên máy"
+            : $"Đã tìm thấy: {ValorantPath}";
     }
 }

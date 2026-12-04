@@ -51,27 +51,27 @@ namespace PerformanceOptimizer.Services
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool CloseHandle(IntPtr hObject);
 
-        public class MemoryPurgeResult
+        public sealed class MemoryPurgeResult
         {
-            public ulong AvailableBeforeMb { get; set; }
-            public ulong AvailableAfterMb { get; set; }
-            public long FreedMb { get; set; }
-            public bool Success { get; set; }
+            public ulong AvailableBeforeMb { get; init; }
+            public ulong AvailableAfterMb { get; init; }
+            public ulong TotalMemoryMb { get; init; }
+            public long FreedMb { get; init; }
+            public bool Success { get; init; }
         }
 
-        public static ulong GetAvailableMemoryMb()
+        public static (ulong AvailableMb, ulong TotalMb) GetMemorySnapshotMb()
         {
             try
             {
-                var mem = new MEMORYSTATUSEX();
-                mem.dwLength = (uint)Marshal.SizeOf(typeof(MEMORYSTATUSEX));
+                var mem = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
                 if (GlobalMemoryStatusEx(ref mem))
                 {
-                    return mem.ullAvailPhys / (1024 * 1024);
+                    return (mem.ullAvailPhys / (1024 * 1024), mem.ullTotalPhys / (1024 * 1024));
                 }
             }
             catch { }
-            return 0;
+            return (0, 0);
         }
 
         public static bool CleanStandbyMemory()
@@ -79,7 +79,6 @@ namespace PerformanceOptimizer.Services
             IntPtr token = IntPtr.Zero;
             try
             {
-                // 1. Cấp quyền SeProfileSingleProcessPrivilege
                 using var currentProcess = Process.GetCurrentProcess();
                 if (OpenProcessToken(currentProcess.Handle, TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, out token))
                 {
@@ -94,9 +93,8 @@ namespace PerformanceOptimizer.Services
                     }
                 }
 
-                // 2. Gọi NtSetSystemInformation với mã lệnh 80 (SystemMemoryListInformation) và 4 (MemoryPurgeStandbyList)
-                // CHÚ Ý: Không dùng mã 3 (MemoryEmptyWorkingSets) vì sẽ ép rớt bộ nhớ của Riot Vanguard (vgc.exe),
-                // gây lỗi mất kết nối chống gian lận VAN 1067 / VAN 84.
+                // Mã 80 (SystemMemoryListInformation) + 4 (MemoryPurgeStandbyList).
+                // Tuyệt đối không dùng mã 3 (MemoryEmptyWorkingSets) để bảo toàn bộ nhớ Riot Vanguard (vgc.exe).
                 int command = 4;
                 int result = NtSetSystemInformation(80, ref command, sizeof(int));
                 return result == 0;
@@ -107,7 +105,6 @@ namespace PerformanceOptimizer.Services
             }
             finally
             {
-                // Đóng handle token để tránh rò rỉ tài nguyên hệ điều hành
                 if (token != IntPtr.Zero)
                 {
                     CloseHandle(token);
@@ -117,75 +114,22 @@ namespace PerformanceOptimizer.Services
 
         public static MemoryPurgeResult PurgeRamDetailed()
         {
-            var res = new MemoryPurgeResult();
-            try
+            var (beforeMb, totalMb) = GetMemorySnapshotMb();
+            bool ok = CleanStandbyMemory();
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            Thread.Sleep(120);
+
+            var (afterMb, _) = GetMemorySnapshotMb();
+            return new MemoryPurgeResult
             {
-                res.AvailableBeforeMb = GetAvailableMemoryMb();
-
-                // 1. Purge Standby List (An toàn tuyệt đối cho Valorant & Vanguard)
-                bool ok = CleanStandbyMemory();
-
-                // 2. Thu gom rác nội bộ ứng dụng
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-
-                // Đợi kernel đồng bộ counter bộ nhớ
-                Thread.Sleep(100);
-
-                res.AvailableAfterMb = GetAvailableMemoryMb();
-                res.FreedMb = (long)res.AvailableAfterMb - (long)res.AvailableBeforeMb;
-                res.Success = ok;
-            }
-            catch
-            {
-                res.Success = false;
-            }
-            return res;
+                AvailableBeforeMb = beforeMb,
+                AvailableAfterMb = afterMb,
+                TotalMemoryMb = totalMb,
+                FreedMb = (long)afterMb - (long)beforeMb,
+                Success = ok
+            };
         }
-
-        #region Background Auto-Purge Daemon
-        private static System.Threading.Timer? _autoPurgeTimer;
-        public static bool IsAutoPurgeRunning => _autoPurgeTimer != null;
-
-        public static void StartAutoPurgeDaemon(int intervalMinutes = 5)
-        {
-            if (_autoPurgeTimer != null) return;
-
-            // Xả ngay 1 lần ban đầu
-            CleanStandbyMemory();
-
-            int dueMs = intervalMinutes * 60 * 1000;
-            _autoPurgeTimer = new System.Threading.Timer(_ =>
-            {
-                try
-                {
-                    // Bảo vệ Game khỏi khựng giật (Anti-Stutter): Tuyệt đối KHÔNG xả Standby Memory khi đang trong trận game!
-                    // Standby List lưu cache textures, âm thanh và map của game. Xóa lúc này sẽ gây Hard Fault và đứng hình.
-                    bool isGaming = Process.GetProcessesByName("VALORANT-Win64-Shipping").Length > 0 ||
-                                   Process.GetProcessesByName("cs2").Length > 0 ||
-                                   Process.GetProcessesByName("League of Legends").Length > 0 ||
-                                   Process.GetProcessesByName("r5apex").Length > 0;
-                    if (isGaming) return;
-
-                    // Chỉ xả Standby List khi RAM khả dụng < 2500 MB và không trong game
-                    ulong availMb = GetAvailableMemoryMb();
-                    if (availMb < 2500)
-                    {
-                        CleanStandbyMemory();
-                    }
-                }
-                catch { }
-            }, null, dueMs, dueMs);
-        }
-
-        public static void StopAutoPurgeDaemon()
-        {
-            if (_autoPurgeTimer != null)
-            {
-                _autoPurgeTimer.Dispose();
-                _autoPurgeTimer = null;
-            }
-        }
-        #endregion
     }
 }

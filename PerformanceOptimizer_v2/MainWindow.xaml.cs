@@ -2,7 +2,9 @@ using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
+using PerformanceOptimizer.Models;
 using PerformanceOptimizer.ViewModels;
 
 namespace PerformanceOptimizer
@@ -26,7 +28,7 @@ namespace PerformanceOptimizer
         {
             try
             {
-                SetCurrentProcessExplicitAppUserModelID("Windows11.PerformanceStudio.Pro");
+                SetCurrentProcessExplicitAppUserModelID("Valorant.PerformanceOptimizer");
             }
             catch { }
 
@@ -34,8 +36,13 @@ namespace PerformanceOptimizer
             ViewModel = new MainViewModel();
             DataContext = ViewModel;
 
-            Loaded += (s, e) => ViewModel.UpdateLayoutForWidth(ActualWidth);
-            SizeChanged += (s, e) => ViewModel.UpdateLayoutForWidth(e.NewSize.Width);
+            Loaded += async (_, _) =>
+            {
+                ViewModel.UpdateLayoutForWidth(ActualWidth);
+                await ViewModel.ScanSystemStateAsync();
+            };
+
+            SizeChanged += (_, e) => ViewModel.UpdateLayoutForWidth(e.NewSize.Width);
         }
 
         protected override void OnSourceInitialized(EventArgs e)
@@ -52,26 +59,44 @@ namespace PerformanceOptimizer
                         DwmSetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref darkMode, sizeof(int));
                     }
 
-                    // Windows 11 Build 22000+: Exact dark caption background matching #0B0F19 (COLORREF 0x00BBGGRR -> 0x00190F0B)
-                    int captionColor = 0x00190F0B; 
+                    // Khớp nền #111317 (COLORREF 0x00BBGGRR -> 0x00171311)
+                    int captionColor = 0x00171311;
                     DwmSetWindowAttribute(handle, DWMWA_CAPTION_COLOR, ref captionColor, sizeof(int));
 
-                    // Title bar text color: White
-                    int textColor = 0x00FFFFFF;
+                    int textColor = 0x00F6F4F3;
                     DwmSetWindowAttribute(handle, DWMWA_TEXT_COLOR, ref textColor, sizeof(int));
                 }
             }
             catch { }
         }
 
-        private void BtnOpenSpecs_Click(object sender, RoutedEventArgs e)
+        private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            ViewModel.OpenSpecsPopup();
+            if (e.Key == Key.Escape && ViewModel.IsSpecsPopupOpen)
+            {
+                ViewModel.CloseSpecsPopup();
+                e.Handled = true;
+            }
+        }
+
+        private async void BtnOpenSpecs_Click(object sender, RoutedEventArgs e)
+        {
+            await ViewModel.OpenSpecsPopupAsync();
         }
 
         private void BtnCloseSpecs_Click(object sender, RoutedEventArgs e)
         {
             ViewModel.CloseSpecsPopup();
+        }
+
+        private void SpecsBackdrop_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            ViewModel.CloseSpecsPopup();
+        }
+
+        private void SpecsModal_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
         }
 
         private void BtnFilter_Click(object sender, RoutedEventArgs e)
@@ -82,28 +107,25 @@ namespace PerformanceOptimizer
             }
         }
 
+        private void BtnClearSearch_Click(object sender, RoutedEventArgs e)
+        {
+            ViewModel.ClearSearch();
+            TxtSearch.Focus();
+        }
+
+        private void BtnSelectValorantPreset_Click(object sender, RoutedEventArgs e)
+        {
+            ViewModel.SelectRecommendedValorant();
+        }
+
         private void BtnSelectAll_Click(object sender, RoutedEventArgs e)
         {
-            ViewModel.SelectAll();
+            ViewModel.SelectAllVisible();
         }
 
         private void BtnDeselectAll_Click(object sender, RoutedEventArgs e)
         {
-            ViewModel.DeselectAll();
-        }
-
-        private async void BtnApply_Click(object sender, RoutedEventArgs e)
-        {
-            await ViewModel.ApplySelectedAsync();
-        }
-
-        private async void BtnRevertSingleItem_Click(object sender, RoutedEventArgs e)
-        {
-            e.Handled = true;
-            if (sender is FrameworkElement fe && fe.DataContext is PerformanceOptimizer.Models.OptimizationItem item)
-            {
-                await ViewModel.RevertSingleItemAsync(item);
-            }
+            ViewModel.DeselectAllVisible();
         }
 
         private async void BtnRescan_Click(object sender, RoutedEventArgs e)
@@ -111,9 +133,62 @@ namespace PerformanceOptimizer
             await ViewModel.ScanSystemStateAsync();
         }
 
+        private async void BtnApply_Click(object sender, RoutedEventArgs e)
+        {
+            await ViewModel.ApplySelectedAsync();
+        }
+
+        private async void BtnRevertSelected_Click(object sender, RoutedEventArgs e)
+        {
+            if (ViewModel.ReversibleSelectedCount == 0)
+            {
+                await ViewModel.RevertSelectedAsync();
+                return;
+            }
+
+            var confirm = MessageBox.Show(
+                $"Hoàn tác {ViewModel.ReversibleSelectedCount} mục đang chọn về thiết lập mặc định của Windows?",
+                "Xác nhận hoàn tác",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (confirm == MessageBoxResult.Yes)
+            {
+                await ViewModel.RevertSelectedAsync();
+            }
+        }
+
+        private async void BtnRevertSingleItem_Click(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true;
+            if (sender is FrameworkElement fe && fe.DataContext is OptimizationItem item)
+            {
+                await ViewModel.RevertSingleItemAsync(item);
+            }
+        }
+
         private async void BtnQuickRam_Click(object sender, RoutedEventArgs e)
         {
             await ViewModel.PurgeRamInstantlyAsync();
+        }
+
+        private async void BtnCreateRestorePoint_Click(object sender, RoutedEventArgs e)
+        {
+            await ViewModel.CreateRestorePointAsync();
+        }
+
+        private async void BtnCleanTempDism_Click(object sender, RoutedEventArgs e)
+        {
+            var confirm = MessageBox.Show(
+                "Dọn sạch thư mục Temp, cache Windows Update và chạy DISM Component Cleanup?\nQuá trình có thể mất 1-2 phút.",
+                "Xác nhận dọn rác hệ thống",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (confirm == MessageBoxResult.Yes)
+            {
+                await ViewModel.CleanTempAndDismAsync();
+            }
         }
 
         private async void BtnToggleFpsBoost_Click(object sender, RoutedEventArgs e)
@@ -126,9 +201,10 @@ namespace PerformanceOptimizer
             ViewModel.ToggleVanguardSafeMode();
         }
 
-        private void Card_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        private void Card_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
-            if (sender is FrameworkElement fe && fe.DataContext is PerformanceOptimizer.Models.OptimizationItem item)
+            if (!ViewModel.IsNotRunning) return;
+            if (sender is FrameworkElement fe && fe.DataContext is OptimizationItem item)
             {
                 item.IsSelected = !item.IsSelected;
                 e.Handled = true;

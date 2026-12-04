@@ -8,13 +8,13 @@
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Resources\app.ico</ApplicationIcon>
-    <AssemblyTitle>Windows Performance Studio</AssemblyTitle>
-    <Product>Windows Performance Studio</Product>
-    <Version>2.1.0</Version>
-    <AssemblyVersion>2.1.0.0</AssemblyVersion>
-    <FileVersion>2.1.0.0</FileVersion>
+    <AssemblyTitle>VALORANT Performance Optimizer</AssemblyTitle>
+    <Product>VALORANT Performance Optimizer</Product>
+    <Version>3.0.0</Version>
+    <AssemblyVersion>3.0.0.0</AssemblyVersion>
+    <FileVersion>3.0.0.0</FileVersion>
     <Company>PerformanceOptimizer</Company>
-    <Description>Windows Performance Studio Pro Edition</Description>
+    <Description>Công cụ tối ưu Windows dành riêng cho VALORANT</Description>
   </PropertyGroup>
 
   <ItemGroup>

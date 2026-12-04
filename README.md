@@ -1,71 +1,66 @@
-# Windows Performance Studio v2.1 Pro (2026 - 2027 Edition)
+# VALORANT Performance Optimizer v3.0
 
-A high-performance, hardware-adaptive Windows 10/11 optimization utility designed for eSports gaming latency reduction, background service debloating, AI tracking isolation, and developer workflow acceleration with zero system breakage.
-
----
-
-## 🚀 Điểm Nhấn Công Nghệ (Phiên Bản 2026 - 2027)
-
-### 1. Động Cơ Thực Thi Native C# Siêu Tốc (Ultra-Fast Native Engine)
-- Thay thế hoàn toàn cơ chế gọi tiến trình PowerShell phụ trợ bằng việc thao tác trực tiếp trên **Native Win32 & Registry API**.
-- Toàn bộ 30 hạng mục tinh chỉnh được áp dụng đồng thời trong **~1.5 giây** (thay vì 30 - 45 giây như các công cụ chạy script truyền thống), không chiếm dụng CPU và không bị nhận diện nhầm bởi phần mềm diệt virus.
-
-### 2. Khả Năng Hoàn Tác 2 Chiều Chi Tiết (Granular 2-Way Toggle & Revert)
-- Không chỉ áp dụng (Apply), tool tích hợp sẵn cơ chế **Hoàn Tác (Revert 1-Click)** cho từng hạng mục về trạng thái mặc định của Windows.
-- Tự động quét và hiển thị trạng thái thực tế của hệ thống (`[Đã tối ưu]` / `[Mặc định]`) ngay khi mở ứng dụng.
-
-### 3. Nhận Diện Phần Cứng Thông Minh (Hardware-Aware Architecture)
-- **AMD 3D V-Cache Aware:** Tự động phát hiện CPU AMD Ryzen Dual-CCD (7900X3D, 7950X3D, 9900X3D, 9950X3D) để bảo toàn cơ chế Core Parking phân luồng của AMD Chipset Driver, tránh làm mất hiệu năng V-Cache trong game.
-- **Intel Hybrid Architecture:** Nhận diện kiến trúc P-Core & E-Core (12th - 15th Gen / Core Ultra) để ưu tiên luồng cho game ở Foreground và tắt Power Throttling.
-- **Mở Khóa 100% Turbo Boost:** Khắc phục triệt để lỗi giới hạn 99% xung nhịp của các công cụ cũ, giúp CPU bung 100% xung Turbo Boost trong combat.
-
-### 4. Khóa Triệt Để Windows 11 AI & Copilot Debloat
-- Vô hiệu hóa **Windows Recall** (tính năng chụp ảnh màn hình và phân tích hành vi ngầm).
-- Tắt nút và thanh công cụ **Windows Copilot** trên Taskbar và trình duyệt Edge.
-- Chặn toàn bộ dịch vụ AI telemetry ngầm trên NPU và CPU.
-
-### 5. Nút Gạt Linh Hoạt: FPS Boost (eSports vs Safe & Balanced Work Mode)
-- **Khi BẬT (eSports Battle Mode):** Tắt Core Isolation (HVCI) để bung 5-15% FPS CPU, ép Power Plan Max Turbo 100%, Win32PrioritySeparation = 38 và tự động xả Standby RAM trong 0.3s.
-- **Khi TẮT (Chế độ Làm Việc An Toàn):** Bật lại Core Isolation bảo mật và đưa CPU về Balanced mát máy. **Toàn bộ cấu hình nền đã tối ưu (debloat, card mạng, SSD, GPU) vẫn được giữ nguyên 100%, máy chạy cực mượt mà không bao giờ bị lag**.
+Công cụ tối ưu Windows 10/11 gọn nhẹ (C# WPF Native) tập trung hoàn toàn vào **VALORANT**: giảm độ trễ input, ổn định 1% Low FPS, tối ưu mạng UDP, bảo toàn **Riot Vanguard (vgc/vgk)** và hỗ trợ hoàn tác từng mục về mặc định.
 
 ---
 
-## 🛠️ Danh Mục Tính Năng (30 Hạng Mục Tinh Chỉnh)
+## Tính năng chính
 
-### 🤖 1. AI & Copilot (2026 Edition)
-- **Khóa Windows Recall & AI Telemetry:** Chặn `DisableAIDataAnalysis` và `DisableRecall`, bảo mật quyền riêng tư tối đa.
-- **Vô hiệu hóa Copilot:** Tắt hoàn toàn phím tắt, biểu tượng Taskbar và background agent.
-
-### ⚡ 2. Hiệu Năng & CPU
-- **Power Plan High Performance:** Mở khóa 100% xung Turbo Boost, min state 5% giúp CPU hạ nhiệt khi nghỉ và bung xung tức thì khi vào game.
-- **CPU Quantum (Win32PrioritySeparation = 38):** Ưu tiên chu kỳ CPU tối đa cho cửa sổ game/app đang mở.
-- **Khóa Kernel Trên RAM (DisablePagingExecutive):** Không swap nhân hệ thống xuống ổ cứng khi RAM >= 8GB.
-- **Tắt Power Throttling & Điều Phối Nhân Động:** Giữ mức xung nhịp ổn định cho ứng dụng Foreground.
-- **Chế Độ Gaming eSports (Tắt Core Isolation / HVCI):** Giải phóng từ 5% đến 15% FPS trong các tựa game bắn súng thi đấu nặng CPU (có hỗ trợ hoàn tác 1-click).
-- **Native Standby Memory Cleaner:** Gọi trực tiếp `NtSetSystemInformation` qua NT Kernel để xả sạch bộ nhớ chờ trong 0.05s mà không tốn CPU hay ghi SSD.
-
-### 🎮 3. GPU & Gaming
-- **DirectX 12 / Vulkan Shader Cache 10GB:** Mở rộng bộ nhớ đệm Shader lên 10GB, triệt tiêu hiện tượng giật khựng (stutter) khi tải bản đồ trong các tựa game Unreal Engine 5.
-- **Hardware-Accelerated GPU Scheduling (HAGS) & DirectX Flip Model:** Giảm trễ khung hình xuất ra màn hình.
-- **MSI Mode (Message Signaled Interrupts):** Bật chế độ ngắt ưu tiên cao (Priority High) cho GPU và Card mạng trên PCIe bus, triệt tiêu DPC Latency.
-- **Gán GPU Rời Dedicated:** Tự động ưu tiên card đồ họa mạnh nhất cho các tựa game (Valorant, CS2, LMHT) và IDE lập trình.
-- **Chuột eSports 1:1:** Tắt hoàn toàn gia tốc chuột Windows (Sens 10, Speed 0 chuẩn 1:1), tăng tốc độ lặp phím và tắt StickyKeys.
-
-### 🌐 4. Mạng & Độ Trễ (Network Low-Latency)
-- **DNS over HTTPS (DoH) & Cloudflare 1.1.1.1:** Phân giải tên miền mã hóa, bảo mật và giảm ping.
-- **TCP AckFrequency = 1 & TCP NoDelay:** Gửi phản hồi gói tin ngay lập tức, không chờ tích lũy gói tin (tắt thuật toán Nagle).
-- **Tối Ưu Driver LAN & Wi-Fi:** Tắt EEE (Energy Efficient Ethernet), Green Ethernet, Interrupt Moderation; đặt Wi-Fi Roaming về Lowest và Transmit Power về Highest.
-
-### 🛡️ 5. Dịch Vụ, Windows & Developer Readiness
-- **Tắt Dịch Vụ Thu Thập Ngầm:** Vô hiệu hóa DiagTrack, SysMain, MapsBroker, CEIP, DiskDiagnostic, giữ nguyên Windows Search (Delayed-Auto).
-- **Start Menu Tìm Kiếm Offline 0s:** Tắt gợi ý Bing Search trên Start Menu, chỉ tìm kiếm ứng dụng và tệp tin cục bộ.
-- **Bật LongPaths (>260 ký tự):** Loại bỏ lỗi đường dẫn dài khi clone Git repo hoặc build dự án NPM/Node.js.
-- **Bảo Toàn Hypervisor & Anti-Cheat:** Giữ nguyên `hypervisorlaunchtype auto`, đảm bảo 100% không bị ban bởi Vanguard, Easy Anti-Cheat, BattlEye và không lỗi WSL2/Docker.
-- **Tiện ích Chris Titus Tech:** Bật "End Task" trực tiếp khi chuột phải Taskbar, khôi phục Classic Context Menu và kích hoạt Windows Update Security Mode (hoãn tính năng lớn 365 ngày).
+- **Tập trung 100% cho VALORANT (20 mục tinh gọn):** Loại bỏ các tinh chỉnh không liên quan đến game (Dev tools, đổi giao diện Explorer, tweak giả lập).
+- **Bảo vệ Riot Vanguard mặc định:** Không can thiệp dịch vụ `vgc`/`vgk`, không xóa Working Set khi dọn RAM, giữ `hypervisorlaunchtype auto` và mặc định không tắt HVCI trên Windows 11 để phòng lỗi `VAN9005` / `VAN1067`.
+- **Tự thích ứng phần cứng:**
+  - Phân biệt **PC Desktop / Laptop OEM** để chọn mức `PERFEPP` an toàn trên gói nguồn hiện hành.
+  - Nhận diện **AMD Dual-CCD 3D V-Cache** và **Intel Hybrid (P-Core/E-Core)** để giữ đúng luồng game.
+  - Tự động dò đường dẫn `VALORANT-Win64-Shipping.exe` từ `RiotClientInstalls.json` để ép GPU rời hiệu năng cao (chỉ áp dụng khi máy có GPU rời).
+- **Chế độ Thi đấu VALORANT (1 chạm):** Bật nhanh toàn bộ tinh chỉnh cốt lõi khi vào game; tắt đi để đưa CPU về Balanced mát máy khi làm việc mà vẫn giữ các tối ưu nền.
+- **Tác vụ bảo trì tách riêng:** Dọn Standby RAM tức thì (xem RAM trống trực tiếp), tạo System Restore Point và dọn rác Temp/DISM được tách ra thanh bên để thao tác tối ưu chính luôn hoàn tất trong vài giây.
+- **Hoàn tác 2 chiều:** Hỗ trợ hoàn tác từng mục hoặc hoàn tác hàng loạt về đúng giá trị mặc định của Windows.
 
 ---
 
-## 🧹 Dọn Dẹp & Tối Ưu Nhanh Bằng PowerShell
+## Danh mục 20 hạng mục tối ưu
+
+### 1. CPU & Nguồn
+- **Gói nguồn & Max Turbo Boost:** Mở khóa xung tối đa 100%, Min 5% và EPP thích ứng PC/Laptop/AMD/Intel; kiểm tra trạng thái trực tiếp qua Win32 `powrprof.dll`.
+- **Ưu tiên cửa sổ game (`Win32PrioritySeparation = 38`):** Ưu tiên chu kỳ CPU cho cửa sổ game foreground.
+- **Điều phối nhân CPU & Power Throttling:** Tắt Power Throttling với CPU thường, giữ nguyên trên Intel Hybrid để Intel Thread Director phân đúng P-Core.
+- **Bộ nhớ Kernel trên RAM & NTFS:** `DisablePagingExecutive = 1` (khi RAM >= 8GB), `LargeSystemCache = 0` và tắt cập nhật `NtfsDisableLastAccessUpdate`.
+- **Tắt Core Isolation / HVCI (Tùy chọn nâng cao):** Mặc định bỏ chọn khi bật *Bảo vệ Riot Vanguard*.
+
+### 2. Đồ họa & Chuột
+- **Game Mode, HAGS & tắt GameDVR:** Bật Windows Game Mode, bật HAGS cho GPU rời và tắt quay nền Xbox/GameDVR.
+- **Ép GPU rời cho VALORANT & Riot Client:** Gán `GpuPreference=2` cho đúng file thực thi Valorant phát hiện trên máy.
+- **Windows MMCSS Gaming Priority:** Cấu hình hồ sơ `Tasks\Games` (`GPU Priority = 8`, `Priority = 6`, `Scheduling Category = High`).
+- **MSI Mode cho GPU & Card mạng:** Giảm DPC Latency, không ép `DevicePriority = High` để tránh xung đột chuột polling rate cao (1000Hz+).
+- **Chuột Raw 1:1 & phản hồi bàn phím:** Tắt gia tốc chuột, giảm Keyboard Delay, tắt StickyKeys và áp dụng ngay lập tức qua Win32 `SystemParametersInfo`.
+
+### 3. Mạng & Độ trễ
+- **Network Stack cho UDP Valorant:** Tắt `NetworkThrottlingIndex`, đặt `SystemResponsiveness = 10`, mở rộng cổng TCP và dọn cờ `TcpAckFrequency` tránh bão ngắt DPC.
+- **Card mạng dây Ethernet:** Tắt Energy Efficient Ethernet (EEE) và Green Ethernet, giữ Interrupt Moderation.
+- **Card mạng Wi-Fi:** Đặt Transmit Power cao nhất và Roaming Aggressiveness thấp nhất.
+- **DNS Cloudflare 1.1.1.1 (tùy chọn):** Đổi DNS sang `1.1.1.1` / `1.0.0.1` kèm DoH trên Windows 11, hoàn tác về DHCP dễ dàng.
+
+### 4. Hệ thống & Windows
+- **Bảo toàn Hypervisor cho Riot Vanguard:** Đặt `bcdedit /set hypervisorlaunchtype auto`.
+- **Tắt dịch vụ nền dư thừa & chặn tự reboot Update:** Vô hiệu hóa `DiagTrack`, `SysMain`, `MapsBroker`, `BcastDVRUserService`... và hoàn tác đúng chuẩn khởi động mặc định của Windows.
+- **Tắt Scheduled Tasks chẩn đoán nền:** Giảm tải SSD/CPU ngầm (`DiskDiagnostic`, `ProgramDataUpdater`, `CEIP`).
+- **Tắt Telemetry, Copilot, Recall & Bing Start Menu:** Giảm tiến trình nền không cần thiết.
+- **Tắt hiệu ứng trong suốt Windows & trễ menu:** Giảm tải DWM khi Alt-Tab mà không làm đổi Dark/Light theme hiện có của bạn.
+- **Hoãn cập nhật tính năng lớn Windows Update (365 ngày):** Vẫn nhận bản vá bảo mật, tránh lỗi driver bất ngờ.
+
+---
+
+## Cách build file `.exe` độc lập
+
+Cài đặt [.NET 10 SDK](https://dotnet.microsoft.com/download) rồi chạy file:
+
+```bat
+PerformanceOptimizer_v2\build_Optimizer.bat
+```
+
+---
+
+## Dọn Dẹp & Tối Ưu Nhanh Bằng PowerShell
 
 > Mở **PowerShell với quyền Administrator**, bấm nút **Copy** ở góc trên bên phải khung code rồi paste chạy trực tiếp (lưu ý: `powercfg -h off` sẽ tắt chế độ Hibernate để giải phóng dung lượng ổ C).
 

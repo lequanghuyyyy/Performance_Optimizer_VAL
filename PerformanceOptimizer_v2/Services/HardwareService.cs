@@ -1,5 +1,8 @@
 using System.IO;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using PerformanceOptimizer.Models;
 
@@ -53,22 +56,13 @@ namespace PerformanceOptimizer.Services
         {
             try
             {
-                if (GetSystemPowerStatus(out var sps))
-                {
-                    // 128 = Không có pin
-                    // 255 = Không xác định
-                    if (sps.BatteryFlag != 128 && sps.BatteryFlag != 255)
-                    {
-                        return true;
-                    }
-                }
-
-                // Fallback: Kiểm tra sự tồn tại của thiết bị pin ACPI (dành cho Laptop bị chai pin/tháo pin cắm sạc)
-                using var batKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\CmBatt");
-                if (batKey != null)
+                if (GetSystemPowerStatus(out var sps) && sps.BatteryFlag != 128 && sps.BatteryFlag != 255)
                 {
                     return true;
                 }
+
+                using var batKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\CmBatt");
+                if (batKey != null) return true;
             }
             catch { }
             return false;
@@ -79,7 +73,6 @@ namespace PerformanceOptimizer.Services
             try
             {
                 uint len = 0;
-                // 0 = RelationProcessorCore
                 GetLogicalProcessorInformationEx(0, IntPtr.Zero, ref len);
                 if (len == 0) return false;
 
@@ -90,7 +83,6 @@ namespace PerformanceOptimizer.Services
                     {
                         int offset = 0;
                         byte firstEff = 255;
-                        bool hasMultipleEff = false;
 
                         while (offset + 10 <= len)
                         {
@@ -104,12 +96,10 @@ namespace PerformanceOptimizer.Services
                             }
                             else if (eff != firstEff)
                             {
-                                hasMultipleEff = true;
-                                break;
+                                return true;
                             }
                             offset += size;
                         }
-                        return hasMultipleEff;
                     }
                 }
                 finally
@@ -126,66 +116,59 @@ namespace PerformanceOptimizer.Services
             if (string.IsNullOrWhiteSpace(name)) return -1;
             string upper = name.ToUpperInvariant();
 
-            // Loại bỏ adapter ảo hoặc giả lập
-            if (upper.Contains("MICROSOFT BASIC") || upper.Contains("VIRTUAL") || 
+            if (upper.Contains("MICROSOFT BASIC") || upper.Contains("VIRTUAL") ||
                 upper.Contains("PARSEC") || upper.Contains("CITRIX") || upper.Contains("REMOTE"))
                 return 0;
 
-            // 1. Nhận diện rõ GPU Tích Hợp (iGPU / Onboard)
             bool isIntegrated = upper.Contains("INTEL(R) UHD") ||
                                 upper.Contains("INTEL(R) HD") ||
                                 upper.Contains("INTEL(R) IRIS") ||
                                 upper.Contains("INTEL GRAPHICS") ||
                                 upper.Contains("RADEON(TM) GRAPHICS") ||
                                 upper.Contains("RADEON GRAPHICS") ||
-                                upper.Contains("VEGA 3") || upper.Contains("VEGA 6") || 
-                                upper.Contains("VEGA 7") || upper.Contains("VEGA 8") || 
+                                upper.Contains("VEGA 3") || upper.Contains("VEGA 6") ||
+                                upper.Contains("VEGA 7") || upper.Contains("VEGA 8") ||
                                 upper.Contains("VEGA 11");
 
             if (isIntegrated) return 20;
 
-            // 2. NVIDIA Dedicated (RTX, GTX, GeForce, Quadro, TITAN)
-            if (upper.Contains("RTX") || upper.Contains("GTX") || 
-                upper.Contains("GEFORCE") || upper.Contains("NVIDIA") || 
+            if (upper.Contains("RTX") || upper.Contains("GTX") ||
+                upper.Contains("GEFORCE") || upper.Contains("NVIDIA") ||
                 vendorId.Contains("10DE", StringComparison.OrdinalIgnoreCase))
             {
                 int score = 100;
-                if (upper.Contains("RTX")) score += 20; // Ưu tiên cao nhất cho dòng RTX
+                if (upper.Contains("RTX")) score += 20;
                 else if (upper.Contains("GTX")) score += 10;
                 return score;
             }
 
-            // 3. AMD Dedicated (Radeon RX, Radeon Pro)
-            if (upper.Contains("RADEON RX") || upper.Contains("RADEON PRO") || 
+            if (upper.Contains("RADEON RX") || upper.Contains("RADEON PRO") ||
                 upper.Contains("RX ") || vendorId.Contains("1002", StringComparison.OrdinalIgnoreCase))
             {
                 return 90;
             }
 
-            // 4. Intel Arc Dedicated
             if (upper.Contains("ARC") || upper.Contains("INTEL ARC"))
             {
                 return 85;
             }
 
-            return 30; // GPU không rõ nhưng không phải iGPU
+            return 30;
         }
 
         private static string ExtractGpuName(RegistryKey devKey, out string matchingDeviceId)
         {
             matchingDeviceId = devKey.GetValue("MatchingDeviceId")?.ToString()?.Trim() ?? "";
 
-            // 1. Thử DriverDesc
             string name = devKey.GetValue("DriverDesc")?.ToString()?.Trim() ?? "";
             if (!string.IsNullOrEmpty(name) && !name.StartsWith("@")) return name;
 
-            // 2. Thử HardwareInformation.AdapterString (Có thể là string hoặc byte[] Unicode binary)
             object? adapterVal = devKey.GetValue("HardwareInformation.AdapterString");
             if (adapterVal is string s && !string.IsNullOrWhiteSpace(s))
             {
                 return s.Trim();
             }
-            else if (adapterVal is byte[] bytes && bytes.Length > 0)
+            if (adapterVal is byte[] bytes && bytes.Length > 0)
             {
                 try
                 {
@@ -195,7 +178,6 @@ namespace PerformanceOptimizer.Services
                 catch { }
             }
 
-            // 3. Thử DeviceDesc
             string devDesc = devKey.GetValue("DeviceDesc")?.ToString()?.Trim() ?? "";
             if (!string.IsNullOrEmpty(devDesc))
             {
@@ -205,107 +187,194 @@ namespace PerformanceOptimizer.Services
                 if (!string.IsNullOrEmpty(devDesc)) return devDesc;
             }
 
-            // 4. Thử ProviderName
             string prov = devKey.GetValue("ProviderName")?.ToString()?.Trim() ?? "";
-            if (!string.IsNullOrEmpty(name)) return name;
-            if (!string.IsNullOrEmpty(prov) && (prov.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) || prov.Contains("AMD", StringComparison.OrdinalIgnoreCase)))
-                return prov + " Dedicated Graphics";
+            if (!string.IsNullOrEmpty(prov) &&
+                (prov.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) || prov.Contains("AMD", StringComparison.OrdinalIgnoreCase)))
+            {
+                return prov + " Graphics";
+            }
 
             return "";
         }
 
+        public static List<string> FindValorantExecutablePaths()
+        {
+            var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            void TryAdd(string? path)
+            {
+                if (!string.IsNullOrWhiteSpace(path) && File.Exists(path))
+                {
+                    found.Add(Path.GetFullPath(path));
+                }
+            }
+
+            // 1. Đọc từ RiotClientInstalls.json (nguồn chính xác nhất của Riot Client)
+            try
+            {
+                string installsJson = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                    @"Riot Games\RiotClientInstalls.json");
+
+                if (File.Exists(installsJson))
+                {
+                    using var doc = JsonDocument.Parse(File.ReadAllText(installsJson));
+                    var root = doc.RootElement;
+
+                    if (root.TryGetProperty("rc_live", out var rcLive) && rcLive.ValueKind == JsonValueKind.String)
+                    {
+                        TryAdd(rcLive.GetString());
+                    }
+
+                    if (root.TryGetProperty("associated_client", out var assoc) && assoc.ValueKind == JsonValueKind.Object)
+                    {
+                        foreach (var prop in assoc.EnumerateObject())
+                        {
+                            string baseDir = prop.Name.Replace('/', '\\');
+                            if (baseDir.Contains("VALORANT", StringComparison.OrdinalIgnoreCase))
+                            {
+                                TryAdd(Path.Combine(baseDir, @"ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe"));
+                                TryAdd(Path.Combine(baseDir, "VALORANT.exe"));
+                            }
+                            if (prop.Value.ValueKind == JsonValueKind.String)
+                            {
+                                TryAdd(prop.Value.GetString()?.Replace('/', '\\'));
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            // 2. Đọc Registry Uninstall của Valorant
+            try
+            {
+                foreach (var hive in new[] { RegistryHive.CurrentUser, RegistryHive.LocalMachine })
+                {
+                    using var baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Default);
+                    using var valKey = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Riot Game valorant.live");
+                    string? loc = valKey?.GetValue("InstallLocation")?.ToString();
+                    if (!string.IsNullOrWhiteSpace(loc))
+                    {
+                        TryAdd(Path.Combine(loc, @"ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe"));
+                        TryAdd(Path.Combine(loc, "VALORANT.exe"));
+                    }
+                }
+            }
+            catch { }
+
+            // 3. Quét đường dẫn phổ biến trên tất cả ổ đĩa cố định
+            try
+            {
+                foreach (var drive in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
+                {
+                    string root = drive.Name;
+                    TryAdd(Path.Combine(root, @"Riot Games\VALORANT\live\ShooterGame\Binaries\Win64\VALORANT-Win64-Shipping.exe"));
+                    TryAdd(Path.Combine(root, @"Riot Games\VALORANT\live\VALORANT.exe"));
+                    TryAdd(Path.Combine(root, @"Riot Games\Riot Client\RiotClientServices.exe"));
+                }
+            }
+            catch { }
+
+            return found.ToList();
+        }
+
+        private static string DetectActiveNetworkAdapter()
+        {
+            try
+            {
+                var active = NetworkInterface.GetAllNetworkInterfaces()
+                    .Where(ni => ni.OperationalStatus == OperationalStatus.Up &&
+                                 (ni.NetworkInterfaceType == NetworkInterfaceType.Ethernet ||
+                                  ni.NetworkInterfaceType == NetworkInterfaceType.Wireless80211))
+                    .OrderByDescending(ni => ni.NetworkInterfaceType == NetworkInterfaceType.Ethernet)
+                    .FirstOrDefault();
+
+                if (active != null)
+                {
+                    string typeLabel = active.NetworkInterfaceType == NetworkInterfaceType.Ethernet ? "Ethernet" : "Wi-Fi";
+                    return $"{active.Description} ({typeLabel})";
+                }
+            }
+            catch { }
+            return "Không có kết nối mạng vật lý đang hoạt động";
+        }
+
         public static HardwareSpecs DetectSpecs()
         {
-            var specs = new HardwareSpecs();
+            var specs = new HardwareSpecs
+            {
+                IsLaptop = DetectIfLaptop(),
+                IsWindows11 = Environment.OSVersion.Version.Build >= 22000
+            };
 
-            // 0. Nhận diện thiết bị Laptop vs Desktop (Chuẩn xác 100% qua Win32 Native Power Status)
-            specs.IsLaptop = DetectIfLaptop();
-
-            // 1. CPU Architecture & Topology (Hỗ trợ toàn diện 100% mọi dòng Intel & AMD)
+            // 1. CPU
             try
             {
                 using var cpuKey = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
                 if (cpuKey != null)
                 {
-                    string cpuName = cpuKey.GetValue("ProcessorNameString")?.ToString()?.Trim() ?? "Generic x64 Processor";
+                    string cpuName = cpuKey.GetValue("ProcessorNameString")?.ToString()?.Trim() ?? "Bộ xử lý x64";
                     specs.CpuName = cpuName;
-                    int cores = Environment.ProcessorCount;
+                    int threads = Environment.ProcessorCount;
 
-                    // Phân loại AMD vs Intel
-                    specs.IsAmdProcessor = cpuName.Contains("AMD", StringComparison.OrdinalIgnoreCase) || 
+                    specs.IsAmdProcessor = cpuName.Contains("AMD", StringComparison.OrdinalIgnoreCase) ||
                                            cpuName.Contains("Ryzen", StringComparison.OrdinalIgnoreCase) ||
                                            cpuName.Contains("Threadripper", StringComparison.OrdinalIgnoreCase) ||
                                            cpuName.Contains("Athlon", StringComparison.OrdinalIgnoreCase);
 
                     if (specs.IsAmdProcessor)
                     {
-                        // 1.1. AMD Ryzen 3D V-Cache (Dual-CCD: 7900X3D, 7950X3D, 9900X3D, 9950X3D)
                         if (cpuName.Contains("7900X3D", StringComparison.OrdinalIgnoreCase) ||
                             cpuName.Contains("7950X3D", StringComparison.OrdinalIgnoreCase) ||
                             cpuName.Contains("9900X3D", StringComparison.OrdinalIgnoreCase) ||
                             cpuName.Contains("9950X3D", StringComparison.OrdinalIgnoreCase))
                         {
                             specs.IsAmdDualCcdX3D = true;
-                            specs.CpuArchitectureNote = "AMD 3D V-Cache (Dual-CCD Cache Priority)";
-                            specs.CpuDetails = $"{cores} Luồng • AMD Dual-CCD V-Cache (Bảo toàn Core Parking dồn Cache)";
+                            specs.CpuArchitectureNote = "AMD Dual-CCD 3D V-Cache";
+                            specs.CpuDetails = $"{threads} luồng • Giữ Core Parking để ưu tiên CCD có V-Cache";
                         }
-                        // 1.2. AMD Ryzen 3D V-Cache (Single-CCD: 5700X3D, 5800X3D, 7800X3D, 9800X3D)
                         else if (cpuName.Contains("X3D", StringComparison.OrdinalIgnoreCase))
                         {
-                            specs.CpuArchitectureNote = "AMD 3D V-Cache (Single-CCD Tối Thượng)";
-                            specs.CpuDetails = $"{cores} Luồng • AMD V-Cache (Bung 100% Cache L3 Gaming)";
+                            specs.CpuArchitectureNote = "AMD Single-CCD 3D V-Cache";
+                            specs.CpuDetails = $"{threads} luồng • Tối ưu xung nhịp & L3 Cache cho Valorant";
                         }
-                        // 1.3. AMD Ryzen 9 Dual-CCD Non-X3D (3900X, 3950X, 5900X, 5950X, 7900X, 7950X, 9900X, 9950X)
-                        else if (System.Text.RegularExpressions.Regex.IsMatch(cpuName, @"Ryzen\s*9|Threadripper", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
-                        {
-                            specs.CpuArchitectureNote = "AMD Multi-Core (Dual-CCD High Performance)";
-                            specs.CpuDetails = $"{cores} Luồng • AMD Ryzen 9 (Tối ưu CPPC Preferred Cores)";
-                        }
-                        // 1.4. AMD Ryzen APU / Mobile (Dòng có đồ họa tích hợp Radeon Vega/680M/780M/890M)
-                        else if (System.Text.RegularExpressions.Regex.IsMatch(cpuName, @"(Ryzen\s*[357]\s*\d{4}[UGHS]|AI\s*9)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
-                        {
-                            specs.CpuArchitectureNote = "AMD Ryzen Mobile / APU (Monolithic Low Latency)";
-                            specs.CpuDetails = $"{cores} Luồng • AMD APU (Tối ưu CPPC & Chia sẻ TDP đồ họa)";
-                        }
-                        // 1.5. AMD Ryzen 3 / 5 / 7 Desktop (Single-CCD thuần: 3600, 5600X, 7600X, 9600X...)
                         else
                         {
-                            specs.CpuArchitectureNote = "AMD Ryzen Single-CCD (Tối ưu 0s Delay)";
-                            specs.CpuDetails = $"{cores} Luồng • AMD Ryzen (Tối ưu CPPC2 Boost Clock)";
+                            specs.CpuArchitectureNote = specs.IsLaptop ? "AMD Ryzen Mobile" : "AMD Ryzen Desktop";
+                            specs.CpuDetails = $"{threads} luồng • Tối ưu CPPC Boost theo cấu hình {(specs.IsLaptop ? "Laptop" : "PC")}";
                         }
                     }
-                    else if (cpuName.Contains("Core(TM) i", StringComparison.OrdinalIgnoreCase) || 
-                             cpuName.Contains("Core Ultra", StringComparison.OrdinalIgnoreCase) ||
-                             cpuName.Contains("Intel", StringComparison.OrdinalIgnoreCase))
+                    else if (cpuName.Contains("Intel", StringComparison.OrdinalIgnoreCase) ||
+                             cpuName.Contains("Core", StringComparison.OrdinalIgnoreCase))
                     {
-                        // 2.1. Kiểm tra trực tiếp qua Windows Kernel API (EfficiencyClass)
                         bool isHybrid = CheckHardwareHybridCores();
-                        
-                        // 2.2. Fallback kiểm tra nhận diện tên CPU nếu API không trả về
                         if (!isHybrid)
                         {
-                            bool isNonHybridSku = System.Text.RegularExpressions.Regex.IsMatch(cpuName, @"(i5-12[45]00|i3-1[234]\d{2})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                            bool isNonHybridSku = Regex.IsMatch(cpuName, @"(i5-12[45]00|i3-1[234]\d{2})", RegexOptions.IgnoreCase);
                             if (!isNonHybridSku)
                             {
-                                isHybrid = System.Text.RegularExpressions.Regex.IsMatch(cpuName, @"(i[79]-1[234]\d{2}|i5-1[34]\d{2}|i5-12600K|Ultra\s*[579]|2[468]5K)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                                isHybrid = Regex.IsMatch(cpuName, @"(i[79]-1[234]\d{2}|i5-1[34]\d{2}|i5-12600K|Ultra\s*[579]|2[468]5K)", RegexOptions.IgnoreCase);
                             }
                         }
 
                         specs.IsIntelHybrid = isHybrid;
-                        specs.CpuArchitectureNote = isHybrid ? "Intel Hybrid (P-Core Hiệu Năng + E-Core)" : "Intel Multi-core x64 (Đồng nhất)";
-                        specs.CpuDetails = $"{cores} Luồng • {specs.CpuArchitectureNote} (Max Turbo Unlocked)";
+                        specs.CpuArchitectureNote = isHybrid ? "Intel Hybrid (P-Core + E-Core)" : "Intel x64";
+                        specs.CpuDetails = isHybrid
+                            ? $"{threads} luồng • Giữ Intel Thread Director phân luồng P-Core"
+                            : $"{threads} luồng • {(specs.IsLaptop ? "Laptop" : "Desktop")} x64";
                     }
                     else
                     {
-                        specs.CpuArchitectureNote = "x64 Multi-core CPU";
-                        specs.CpuDetails = $"{cores} Luồng xử lý • Sẵn sàng tối ưu";
+                        specs.CpuArchitectureNote = "x64";
+                        specs.CpuDetails = $"{threads} luồng xử lý";
                     }
                 }
             }
             catch
             {
-                specs.CpuName = "Intel / AMD Processor";
-                specs.CpuDetails = $"{Environment.ProcessorCount} Cores Detected";
+                specs.CpuName = "Bộ xử lý x64";
+                specs.CpuDetails = $"{Environment.ProcessorCount} luồng xử lý";
             }
 
             // 2. RAM
@@ -317,112 +386,65 @@ namespace PerformanceOptimizer.Services
                     double totalGb = Math.Round(mem.ullTotalPhys / (1024.0 * 1024 * 1024), 1);
                     double availGb = Math.Round(mem.ullAvailPhys / (1024.0 * 1024 * 1024), 1);
                     specs.RamSizeGb = totalGb;
-                    specs.RamTotal = $"{totalGb} GB RAM";
-                    specs.RamDetails = $"Khả dụng: {availGb} GB | Khóa Kernel trên RAM (Zero Paging)";
+                    specs.RamAvailableGb = availGb;
+                    specs.RamTotal = $"{totalGb:0.#} GB RAM";
+                    specs.RamDetails = $"Đang trống {availGb:0.#} GB / {totalGb:0.#} GB";
                 }
             }
             catch
             {
                 specs.RamSizeGb = 16.0;
-                specs.RamTotal = "16 GB RAM";
-                specs.RamDetails = "Bộ nhớ khả dụng sẵn sàng";
+                specs.RamTotal = "Không xác định";
+                specs.RamDetails = string.Empty;
             }
 
-            // 3. GPU (Hệ thống 3 tầng quét & xếp hạng ưu tiên Card Rời NVIDIA RTX/GTX, AMD Radeon RX, Intel Arc)
+            // 3. GPU (Quét Registry nhanh, không spawn PowerShell để tránh treo khởi động)
             try
             {
                 string bestGpu = "";
-                string bestVendor = "";
                 int bestScore = -1;
 
-                // Tầng 1: Quét Class {4d36e968-e325-11ce-bfc1-08002be10318}
-                try
+                void ScanClassKey(string keyPath, bool nestedGuid)
                 {
-                    using var classKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
-                    if (classKey != null)
+                    try
                     {
-                        foreach (var subName in classKey.GetSubKeyNames())
+                        using var rootKey = Registry.LocalMachine.OpenSubKey(keyPath);
+                        if (rootKey == null) return;
+
+                        if (!nestedGuid)
                         {
-                            if (!int.TryParse(subName, out _)) continue;
-                            using var devKey = classKey.OpenSubKey(subName);
-                            if (devKey == null) continue;
-
-                            string name = ExtractGpuName(devKey, out string matchId);
-                            if (string.IsNullOrEmpty(name)) continue;
-
-                            int score = ScoreGpu(name, matchId);
-                            if (score > bestScore)
+                            foreach (var sub in rootKey.GetSubKeyNames())
                             {
-                                bestScore = score;
-                                bestGpu = name;
-                                bestVendor = matchId;
-                            }
-                        }
-                    }
-                }
-                catch { }
-
-                // Tầng 2: Quét Control\Video
-                try
-                {
-                    using var videoKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Video");
-                    if (videoKey != null)
-                    {
-                        foreach (var guidName in videoKey.GetSubKeyNames())
-                        {
-                            using var guidKey = videoKey.OpenSubKey(guidName);
-                            if (guidKey == null) continue;
-
-                            foreach (var subName in guidKey.GetSubKeyNames())
-                            {
-                                if (!int.TryParse(subName, out _)) continue;
-                                using var devKey = guidKey.OpenSubKey(subName);
+                                if (!int.TryParse(sub, out _)) continue;
+                                using var devKey = rootKey.OpenSubKey(sub);
                                 if (devKey == null) continue;
-
                                 string name = ExtractGpuName(devKey, out string matchId);
-                                if (string.IsNullOrEmpty(name)) continue;
-
                                 int score = ScoreGpu(name, matchId);
                                 if (score > bestScore)
                                 {
                                     bestScore = score;
                                     bestGpu = name;
-                                    bestVendor = matchId;
                                 }
                             }
                         }
-                    }
-                }
-                catch { }
-
-                // Tầng 3: Nếu vẫn chỉ ra card Onboard (Score <= 20) hoặc chưa tìm thấy, gọi WMI qua CIM để quét toàn bộ thiết bị Windows phát hiện
-                if (bestScore <= 20)
-                {
-                    try
-                    {
-                        var psi = new System.Diagnostics.ProcessStartInfo
+                        else
                         {
-                            FileName = "powershell.exe",
-                            Arguments = "-NoProfile -NonInteractive -Command \"Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name\"",
-                            UseShellExecute = false,
-                            CreateNoWindow = true,
-                            RedirectStandardOutput = true
-                        };
-                        using var proc = System.Diagnostics.Process.Start(psi);
-                        if (proc != null)
-                        {
-                            string output = proc.StandardOutput.ReadToEnd();
-                            proc.WaitForExit(3000);
-                            var lines = output.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                            foreach (var line in lines)
+                            foreach (var guidName in rootKey.GetSubKeyNames())
                             {
-                                string candidate = line.Trim();
-                                if (string.IsNullOrEmpty(candidate)) continue;
-                                int score = ScoreGpu(candidate, "");
-                                if (score > bestScore)
+                                using var guidKey = rootKey.OpenSubKey(guidName);
+                                if (guidKey == null) continue;
+                                foreach (var sub in guidKey.GetSubKeyNames())
                                 {
-                                    bestScore = score;
-                                    bestGpu = candidate;
+                                    if (!int.TryParse(sub, out _)) continue;
+                                    using var devKey = guidKey.OpenSubKey(sub);
+                                    if (devKey == null) continue;
+                                    string name = ExtractGpuName(devKey, out string matchId);
+                                    int score = ScoreGpu(name, matchId);
+                                    if (score > bestScore)
+                                    {
+                                        bestScore = score;
+                                        bestGpu = name;
+                                    }
                                 }
                             }
                         }
@@ -430,28 +452,22 @@ namespace PerformanceOptimizer.Services
                     catch { }
                 }
 
-                bool isDedicated = bestScore >= 50;
-                specs.HasDedicatedGpu = isDedicated;
-                if (!string.IsNullOrEmpty(bestGpu))
-                {
-                    specs.GpuName = bestGpu;
-                    specs.GpuDetails = isDedicated
-                        ? "GPU Rời Dedicated • Tối ưu MSI Mode + HAGS + DirectX Flip + Shader Cache 10GB"
-                        : "Đồ họa tích hợp (Onboard) • Hỗ trợ DirectX 12 & Vulkan";
-                }
-                else
-                {
-                    specs.GpuName = "Dedicated / Integrated GPU";
-                    specs.GpuDetails = "Đồ họa hỗ trợ DirectX 12 & Vulkan";
-                }
+                ScanClassKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}", false);
+                ScanClassKey(@"SYSTEM\CurrentControlSet\Control\Video", true);
+
+                specs.HasDedicatedGpu = bestScore >= 50;
+                specs.GpuName = string.IsNullOrEmpty(bestGpu) ? "Card đồ họa hệ thống" : bestGpu;
+                specs.GpuDetails = specs.HasDedicatedGpu
+                    ? "GPU rời (Hỗ trợ HAGS, MSI Mode & ép High Performance)"
+                    : "GPU tích hợp (Giữ HAGS mặc định để tránh nghẽn RAM)";
             }
             catch
             {
-                specs.GpuName = "Card Đồ Họa Hệ Thống";
-                specs.GpuDetails = "Hỗ trợ Gaming & Render Tăng tốc phần cứng";
+                specs.GpuName = "Card đồ họa hệ thống";
+                specs.GpuDetails = string.Empty;
             }
 
-            // 4. DISK (Ổ C:)
+            // 4. Ổ đĩa hệ thống
             try
             {
                 string sysDrive = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\";
@@ -459,15 +475,15 @@ namespace PerformanceOptimizer.Services
                 double totalDisk = Math.Round(driveInfo.TotalSize / (1024.0 * 1024 * 1024), 0);
                 double freeDisk = Math.Round(driveInfo.AvailableFreeSpace / (1024.0 * 1024 * 1024), 0);
                 specs.DiskTotal = $"Ổ {driveInfo.Name.TrimEnd('\\')} ({driveInfo.DriveFormat})";
-                specs.DiskDetails = $"Trống: {freeDisk} GB / Tổng: {totalDisk} GB | Tối ưu NTFS LastAccess & DISM";
+                specs.DiskDetails = $"Còn trống {freeDisk:0} GB / {totalDisk:0} GB";
             }
             catch
             {
-                specs.DiskTotal = "Ổ đĩa C: (SSD/NVMe)";
-                specs.DiskDetails = "Đã tối ưu tốc độ đọc ghi & bảo vệ SSD";
+                specs.DiskTotal = "Ổ C:";
+                specs.DiskDetails = string.Empty;
             }
 
-            // 5. OS & Network & Windows AI Status
+            // 5. OS, Mạng & Valorant
             int build = Environment.OSVersion.Version.Build;
             string edition = "";
             try
@@ -475,23 +491,24 @@ namespace PerformanceOptimizer.Services
                 using var rk = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
                 edition = rk?.GetValue("ProductName")?.ToString() ?? "";
                 string displayVer = rk?.GetValue("DisplayVersion")?.ToString() ?? "";
-                if (!string.IsNullOrEmpty(displayVer)) edition += $" ({displayVer})";
+                if (build >= 22000 && edition.Contains("Windows 10", StringComparison.OrdinalIgnoreCase))
+                {
+                    edition = edition.Replace("Windows 10", "Windows 11", StringComparison.OrdinalIgnoreCase);
+                }
+                if (!string.IsNullOrEmpty(displayVer)) edition += $" {displayVer}";
             }
             catch { }
 
-            if (build >= 22000)
-            {
-                specs.OsVersion = string.IsNullOrEmpty(edition) ? $"Windows 11 Pro (Build {build})" : $"{edition} [Build {build}]";
-            }
-            else
-            {
-                specs.OsVersion = string.IsNullOrEmpty(edition) ? $"Windows 10 (Build {build})" : $"{edition} [Build {build}]";
-            }
+            specs.OsVersion = string.IsNullOrEmpty(edition)
+                ? $"Windows {(specs.IsWindows11 ? "11" : "10")} (Build {build})"
+                : $"{edition} (Build {build})";
 
-            specs.NetworkAdapter = "Card mạng LAN / Wi-Fi (Tối ưu Cloudflare 1.1.1.1 + Low Latency)";
+            specs.NetworkAdapter = DetectActiveNetworkAdapter();
 
-            int aiDisabled = NativeTweakService.GetDword(RegistryHive.LocalMachine, @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", "DisableAIDataAnalysis", 0);
-            specs.WindowsAiStatus = aiDisabled == 1 ? "Đã khóa Recall & AI Telemetry" : "Chưa tối ưu AI / Tracking";
+            var valPaths = FindValorantExecutablePaths();
+            specs.ValorantPath = valPaths.FirstOrDefault(p => p.Contains("VALORANT-Win64-Shipping.exe", StringComparison.OrdinalIgnoreCase))
+                                 ?? valPaths.FirstOrDefault()
+                                 ?? string.Empty;
 
             return specs;
         }
